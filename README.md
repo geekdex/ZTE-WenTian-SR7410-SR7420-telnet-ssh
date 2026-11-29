@@ -158,3 +158,4 @@ ssh sr7410
   ```bash
   uv run manage.py uninstall-ssh --host 192.168.0.1
   ```
+  
