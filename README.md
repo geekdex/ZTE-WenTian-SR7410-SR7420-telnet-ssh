@@ -1,6 +1,7 @@
 # ZTE Wentian BE7200 Pro+ (ZXSLC SR7410) SSH 持久化工具包
 
 > **适用固件**：`V1.0.0.8B1.8000` 和 `V1.0.0.8B2.8000` 亲测成功，其他版本自行验证（SoC: Sanechips `ZX279133` AArch64）  
+> **适用型号**：`SR7410`（问天 BE7200 Pro+）、`SR7420`（大问天 BE7200 MAX）均已验证。  
 > **核心特性**：全离线运行时（免联网）、零日志无磨损、全流程幂等、防跳步阻断、开机静默自启。
 
 ---
@@ -21,7 +22,7 @@
 
 - **Telnet 解锁**：`config.bin` 使用标准 Type 4 格式（AES-256-CBC）加密，出厂内置账号 `root`，密码 `abc123!@#`。将 `TS_Enable` 与 `Lan_Enable` 置 1 即可开启内网 Telnet（自动自适应当前网关 IP）。
 - **独立运行时**：原厂 libc 裁剪严重且缺少 PTY 支持。工具内置预编译重定位的 **Dropbear 2025.89 + Glibc 2.27** 独立运行时至 `/Plugin/sr7410-ssh`（JFFS2 持久闪存分区），挂载独立 devpts，不碰只读根分区。
-- **开机自启**：利用 `/Plugin/dlspeed_rt/dlspeed_monitor.sh` 守护注入 Hook，开机由系统守护进程拉起 Dropbear。
+- **开机自启**：利用 `/Plugin/dlspeed_rt/dlspeed_monitor.sh` 注入 Hook，开机由系统守护进程拉起 Dropbear。该链路依赖原厂测速插件 `dlspeedplugind` 启动 monitor，而 monitor 仅在配置项 `DLSPEEDPLUGIN.Enable = 1` 时被启动；因此工具在解锁配置时会确保该值为 1——原本为 1 不做改动，配置表不存在时跳过，为 0 时置 1，避免因该开关未开启导致重启后 Dropbear 不被拉起。
 - **UID 0 超级用户**：系统实际最高权限账号名为 **`Z500_w9bZ`**（末尾含大写 Z，共 9 位；BusyBox `ls -l` 默认只截取显示前 8 位导致常被误写为 `Z500_w9b`）。
 - **零日志设计**：Dropbear 使用 `-E` 将日志定向至 stderr 并由外部直接丢弃到 `/dev/null`，不生成磁盘/RAM 日志文件，无任何后台轮询休眠脚本，**长期运行 0 内存增长、0% CPU 空转**。
 - **防呆与幂等**：支持任意重复执行，配置与公钥自动增量同步；未解锁 Telnet 或未安装前置依赖时自动阻断并提示。

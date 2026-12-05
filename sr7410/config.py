@@ -125,6 +125,48 @@ def patch_telnet(xml: bytes) -> tuple[bytes, list[dict]]:
     return modified, changes
 
 
+def dlspeed_row(xml: bytes):
+    """Return DLSPEEDPLUGIN row fields, or None when the table is absent.
+
+    The boot hook lives in dlspeed_monitor.sh and only runs when dlspeedplugind
+    starts the monitor, which is gated by DLSPEEDPLUGIN.Enable. Any value other
+    than 1 therefore breaks SSH autostart after reboot, so the tool makes sure
+    the flag reads 1 and leaves it untouched when it already does.
+    """
+    tables = [t for t in ET.fromstring(xml).iter("Tbl") if t.get("name") == "DLSPEEDPLUGIN"]
+    if not tables:
+        return None
+    require(len(tables) == 1, "Expected exactly one DLSPEEDPLUGIN table")
+    rows = tables[0].findall("Row")
+    require(len(rows) == 1 and rows[0].get("No") == "0",
+            "Expected exactly one DLSPEEDPLUGIN Row 0")
+    fields = rows[0].findall("DM")
+    values = {f.get("name"): f.get("val") for f in fields}
+    require("Enable" in values, "DLSPEEDPLUGIN.Enable field missing")
+    return values
+
+
+def patch_dlspeed(xml: bytes) -> tuple[bytes, list[dict]]:
+    """Set DLSPEEDPLUGIN.Enable=1 when the table exists. No-op otherwise."""
+    fields = dlspeed_row(xml)
+    if fields is None or fields.get("Enable") == "1":
+        return xml, []
+    require(fields["Enable"] in ("0", "1"), "Unsupported DLSPEEDPLUGIN.Enable value")
+    tables = list(re.finditer(
+        rb'<Tbl\b(?=[^>]*\bname="DLSPEEDPLUGIN")[^>]*>.*?</Tbl>', xml, re.S))
+    require(len(tables) == 1, "Unsupported XML layout")
+    match = tables[0]
+    table = match.group()
+    pattern = rb'(<DM\b(?=[^>]*\bname="Enable")[^>]*\bval=")([01])(")'
+    hits = list(re.finditer(pattern, table))
+    require(len(hits) == 1, "Unsupported DLSPEEDPLUGIN.Enable XML layout")
+    table = re.sub(pattern, rb"\g<1>1\3", table)
+    modified = xml[:match.start()] + table + xml[match.end():]
+    require(dlspeed_row(modified)["Enable"] == "1", "Unexpected DLSPEEDPLUGIN change")
+    return modified, [{"table": "DLSPEEDPLUGIN", "row": "0", "field": "Enable",
+                       "before": "0", "after": "1"}]
+
+
 def private_write(path: Path, data: bytes, overwrite: bool = True):
     """Write private file with mode 0600. Idempotent when overwrite=True."""
     flags = os.O_CREAT | (os.O_TRUNC if overwrite else os.O_EXCL) | os.O_WRONLY
@@ -139,6 +181,8 @@ def prepare(source: Path, destination: Path) -> dict:
     require(encode(xml, chunk_size) == binary,
             "Original encode/decode round trip differs: STOP, do not import")
     modified, changes = patch_telnet(xml)
+    modified, dlspeed_changes = patch_dlspeed(modified)
+    changes += dlspeed_changes
     output = encode(modified, chunk_size)
     require(decode(output)[0] == modified, "Modified configuration round trip failed")
     destination.mkdir(mode=0o700, parents=True, exist_ok=True)
