@@ -1,4 +1,6 @@
-# ZTE 中兴路由器 telnel 与 SSH 持久化工具包
+# ZTE-router-telnet-ssh
+
+ZTE 中兴路由器 Telnet / SSH 持久化工具包
 
 **适用型号**：`SR7410`（问天 BE7200 Pro+）、`SR7420`（大问天 BE7200 MAX）均已验证，SoC: Sanechips `ZX279133` AArch64。  
 **核心特性**：全离线运行时（免联网）、零日志无磨损、全流程幂等、防跳步阻断、开机静默自启。
